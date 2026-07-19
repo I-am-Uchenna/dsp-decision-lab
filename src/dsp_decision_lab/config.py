@@ -16,20 +16,22 @@ class DataConfig:
 class ExperimentConfig:
     seed: int = 20260719
     target_cpc: float = 100.0
-    desired_clicks: int = 5
-    train_campaigns: int = 256
-    validation_campaigns: int = 48
-    test_campaigns: int = 128
+    train_campaigns: int = 0
+    validation_campaigns: int = 0
+    test_campaigns: int = 0
     min_hours: int = 24
     max_hours: int = 336
-    bootstrap_samples: int = 2000
+    bootstrap_samples: int = 5000
+    split_group: str = "item_id"
+    traffic_region_min_campaigns: int = 8
+    traffic_shrinkage: float = 20.0
 
 
 @dataclass(frozen=True)
 class SelectionConfig:
-    primary_metric: str = "utility_score"
-    delivery_penalty: float = 1.5
-    cpc_penalty: float = 0.5
+    min_budget_utilization: float = 0.90
+    max_quick_spend_rate: float = 0.10
+    max_mean_cpc_violation: float = 0.10
 
 
 @dataclass(frozen=True)

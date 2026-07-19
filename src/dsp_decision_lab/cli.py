@@ -6,8 +6,12 @@ from pathlib import Path
 
 from .config import load_config
 from .data import download_bat, prepare_bat
+from .domain import Campaign
 from .experiment import run_experiment
+from .loadtest import run_shadow_load_test
+from .policies import ConstraintSafePolicy
 from .reporting import create_report
+from .serving import SafetyLimits, ShadowDecisionEngine, ShadowRequest
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -24,6 +28,12 @@ def build_parser() -> argparse.ArgumentParser:
     report = subparsers.add_parser("report", help="Generate figures and Markdown from results")
     report.add_argument("--results", default="work/results")
     report.add_argument("--output", default="reports")
+    load_test = subparsers.add_parser(
+        "load-test", help="Exercise the shadow bidder without sending exchange bids"
+    )
+    load_test.add_argument("--decisions", type=int, default=10_000)
+    load_test.add_argument("--workers", type=int, default=1)
+    load_test.add_argument("--maximum-bid", type=float, default=1_000.0)
     return parser
 
 
@@ -40,6 +50,26 @@ def main(argv: list[str] | None = None) -> int:
         }
     elif args.command == "report":
         result = {"report": str(create_report(Path(args.results), Path(args.output)))}
+    elif args.command == "load-test":
+        campaign = Campaign(1, 1, 1, 1, 1.0, 1, 0, 24 * 3600, 1_000.0, fixed_target_cpc=100.0)
+        request = ShadowRequest(
+            "load-test",
+            campaign,
+            1,
+            3600,
+            campaign.budget,
+            0.0,
+            0.0,
+            0.0,
+            campaign.budget * 0.3,
+            0.0,
+            0.0,
+            1.0 / campaign.total_steps,
+        )
+        engine = ShadowDecisionEngine(
+            ConstraintSafePolicy(), SafetyLimits(maximum_bid=args.maximum_bid)
+        )
+        result = run_shadow_load_test(engine, request, args.decisions, args.workers)
     else:
         raise AssertionError(args.command)
     print(json.dumps(result, indent=2, default=str))

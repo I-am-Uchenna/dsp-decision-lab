@@ -4,7 +4,7 @@ title: "DSP Decision Lab: Constraint-Aware Autobidding Research"
 type: software
 authors:
   - name: Uchenna
-version: 0.1.0
+version: 0.2.0
 date-released: 2026-07-19
 license: MIT
 repository-code: "https://github.com/I-am-Uchenna/dsp-decision-lab"

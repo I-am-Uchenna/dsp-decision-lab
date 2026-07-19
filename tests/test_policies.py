@@ -3,7 +3,7 @@ from dsp_decision_lab.policies import ConstraintSafePolicy, bin_to_price, price_
 
 
 def campaign() -> Campaign:
-    return Campaign(1, 2, 3, 4, 1.0, 5, 0, 24 * 3600, 100.0)
+    return Campaign(1, 2, 3, 4, 1.0, 5, 0, 24 * 3600, 100.0, 100.0)
 
 
 def context(step: int, balance: float = 100.0) -> BidContext:

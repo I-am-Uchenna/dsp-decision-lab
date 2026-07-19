@@ -3,8 +3,14 @@ import pytest
 
 from dsp_decision_lab.domain import BidContext, Campaign
 from dsp_decision_lab.policies import BidPolicy
-from dsp_decision_lab.simulator import simulate_campaign as run_campaign
-from dsp_decision_lab.simulator import simulate_step
+from dsp_decision_lab.simulator import (
+    index_campaign_stats,
+    simulate_indexed_step,
+    simulate_step,
+)
+from dsp_decision_lab.simulator import (
+    simulate_campaign as run_campaign,
+)
 from dsp_decision_lab.traffic import TrafficPlan
 
 
@@ -30,6 +36,17 @@ def test_fpa_spend_uses_contacts_times_bid() -> None:
 def test_vcg_spend_uses_winning_bid_surplus() -> None:
     result = simulate_step(stats(), bid=1.2**2, auction_type="VCG")
     assert result.spend == pytest.approx(7.0)
+
+
+@pytest.mark.parametrize("auction_type", ["FPA", "VCG"])
+def test_indexed_simulator_matches_reference(auction_type: str) -> None:
+    campaign = Campaign(1, 2, 3, 4, 1.0, 5, 0, 3600, 100.0)
+    frame = stats().assign(period=0)
+    window = index_campaign_stats(frame, campaign)[0]
+    for bid in (0.0, 1.0, 1.2, 1.2**2, 1.2**4, 100.0):
+        reference = simulate_step(frame, bid, auction_type)
+        indexed = simulate_indexed_step(window, bid, auction_type)
+        assert indexed == pytest.approx(reference)
 
 
 class RecordingPolicy(BidPolicy):

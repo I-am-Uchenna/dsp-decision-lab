@@ -50,19 +50,48 @@ class FixedFractionPolicy(BidPolicy):
 
 
 @dataclass
+class FixedBidPolicy(BidPolicy):
+    value: float
+    name = "fixed_bid"
+
+    def bid(self, context: BidContext) -> float:
+        del context
+        return max(0.0, self.value)
+
+
+@dataclass
 class AdaptiveLinearPolicy(BidPolicy):
     cold_start_fraction: float = 0.30
-    gain: float = 6.0
-    max_bin_step: float = 3.0
+    factor: float = 2.5
+    max_bin_step: float = 5.0
     name = "adaptive_linear"
+
+    def reset(self, campaign: Campaign) -> None:
+        self._previous_balance = campaign.budget
+        self._previous_traffic = 0.0
 
     def bid(self, context: BidContext) -> float:
         if context.step == 0 or context.previous_bid <= 0:
             return context.campaign.budget * self.cold_start_fraction
-        target_spend = context.campaign.budget * context.target_cumulative_fraction
-        error = (target_spend - context.cumulative_spend) / context.campaign.budget
-        delta = float(np.clip(self.gain * error, -self.max_bin_step, self.max_bin_step))
-        return bin_to_price(price_to_bin(context.previous_bid) + delta)
+        current_traffic = max(self._previous_traffic, context.target_cumulative_fraction)
+        traffic_delta = current_traffic - self._previous_traffic
+        if traffic_delta <= 1e-12:
+            return context.previous_bid
+        balance = context.balance / context.campaign.budget
+        previous_balance = self._previous_balance / context.campaign.budget
+        slope = (balance - previous_balance) / traffic_delta
+        projected_end_balance = balance + slope * max(0.0, 1.0 - current_traffic)
+        previous_bin = price_to_bin(context.previous_bid)
+        correction = float(
+            np.clip(
+                projected_end_balance * self.factor,
+                -self.max_bin_step,
+                self.max_bin_step,
+            )
+        )
+        self._previous_balance = context.balance
+        self._previous_traffic = current_traffic
+        return bin_to_price(previous_bin + correction)
 
 
 @dataclass
@@ -96,7 +125,6 @@ class TrafficAwarePIDPolicy(BidPolicy):
 class ConstraintSafePolicy(BidPolicy):
     """Budget-pacing PID with a learned CPC dual and uncertainty guardrail."""
 
-    target_cpc: float = 100.0
     cold_start_fraction: float = 0.30
     kp: float = 11.0
     ki: float = 0.40
@@ -125,7 +153,7 @@ class ConstraintSafePolicy(BidPolicy):
 
             if context.cumulative_clicks > 0:
                 observed_cpc = context.cumulative_spend / context.cumulative_clicks
-                violation = observed_cpc / self.target_cpc - 1.0
+                violation = observed_cpc / context.campaign.target_cpc - 1.0
                 self._cpc_dual = max(0.0, self._cpc_dual + self.dual_lr * violation)
 
             # Beta(1,1) posterior on click-through probability. The relative
@@ -158,17 +186,72 @@ class ConstraintSafePolicy(BidPolicy):
         return max(0.0, float(raw_bid))
 
 
-def policy_grid(target_cpc: float) -> dict[str, list[BidPolicy]]:
+@dataclass
+class TwoStageGuardedPolicy(BidPolicy):
+    """Conservative first-half pacing followed by constraint-aware catch-up."""
+
+    switch_fraction: float = 0.50
+    early_factor: float = 1.5
+    late_dual_lr: float = 0.10
+    late_risk_aversion: float = 0.10
+    late_urgency_gain: float = 1.25
+    cpc_guard_strength: float = 4.0
+    name = "two_stage_guarded"
+
+    def reset(self, campaign: Campaign) -> None:
+        self._early = AdaptiveLinearPolicy(factor=self.early_factor)
+        self._late = ConstraintSafePolicy(
+            dual_lr=self.late_dual_lr,
+            risk_aversion=self.late_risk_aversion,
+            urgency_gain=self.late_urgency_gain,
+        )
+        self._early.reset(campaign)
+        self._late.reset(campaign)
+
+    def bid(self, context: BidContext) -> float:
+        if context.target_cumulative_fraction <= self.switch_fraction:
+            return self._early.bid(context)
+        bid = self._late.bid(context)
+        if context.cumulative_clicks > 0:
+            cpc_ratio = (
+                context.cumulative_spend / context.cumulative_clicks / context.campaign.target_cpc
+            )
+            if cpc_ratio > 1.0:
+                correction = min(8.0, self.cpc_guard_strength * (cpc_ratio - 1.0))
+                bid = bin_to_price(price_to_bin(bid) - correction)
+        return bid
+
+
+def policy_grid() -> dict[str, list[BidPolicy]]:
     return {
         "fixed_fraction": [FixedFractionPolicy(fraction=value) for value in (0.15, 0.25, 0.35)],
-        "adaptive_linear": [AdaptiveLinearPolicy(gain=value) for value in (4.0, 7.0, 10.0)],
+        "adaptive_linear": [AdaptiveLinearPolicy(factor=value) for value in (1.5, 2.5, 4.0)],
         "traffic_aware_pid": [
             TrafficAwarePIDPolicy(kp=8.0, ki=0.25, kd=1.5),
             TrafficAwarePIDPolicy(kp=11.0, ki=0.40, kd=2.0),
             TrafficAwarePIDPolicy(kp=14.0, ki=0.55, kd=2.5),
         ],
         "constraint_safe": [
-            ConstraintSafePolicy(target_cpc=target_cpc, dual_lr=dual_lr, risk_aversion=risk)
+            ConstraintSafePolicy(dual_lr=dual_lr, risk_aversion=risk)
             for dual_lr, risk in ((0.05, 0.00), (0.10, 0.10), (0.20, 0.25))
+        ],
+        "constraint_no_dual": [ConstraintSafePolicy(dual_lr=0.0, risk_aversion=0.10)],
+        "constraint_no_risk": [ConstraintSafePolicy(dual_lr=0.10, risk_aversion=0.0)],
+        "constraint_no_urgency": [
+            ConstraintSafePolicy(dual_lr=0.10, risk_aversion=0.10, urgency_gain=0.0)
+        ],
+        "two_stage_guarded": [
+            TwoStageGuardedPolicy(switch_fraction=switch, cpc_guard_strength=guard)
+            for switch, guard in (
+                (0.50, 2.0),
+                (0.55, 4.0),
+                (0.60, 4.0),
+                (0.60, 6.0),
+                (0.65, 8.0),
+                (0.65, 10.0),
+                (0.70, 12.0),
+                (0.70, 14.0),
+                (0.72, 16.0),
+            )
         ],
     }

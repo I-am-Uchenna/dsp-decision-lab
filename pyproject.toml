@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dsp-decision-lab"
-version = "0.1.0"
+version = "0.2.0"
 description = "Reproducible, constraint-aware DSP bidding research on the BAT auction benchmark"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -48,6 +48,14 @@ packages = ["src/dsp_decision_lab"]
 [tool.pytest.ini_options]
 addopts = "-q --strict-markers"
 testpaths = ["tests"]
+
+[tool.coverage.run]
+branch = true
+source = ["dsp_decision_lab"]
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
 
 [tool.ruff]
 line-length = 100

@@ -14,6 +14,7 @@ class Campaign:
     start: int
     end: int
     budget: float
+    fixed_target_cpc: float = 100.0
 
     @property
     def aligned_start(self) -> int:
@@ -22,6 +23,19 @@ class Campaign:
     @property
     def total_steps(self) -> int:
         return max(1, (self.end - self.aligned_start + 3599) // 3600)
+
+    @property
+    def target_cpc(self) -> float:
+        return max(self.fixed_target_cpc, 1e-12)
+
+    @property
+    def desired_clicks(self) -> float:
+        return self.budget / self.target_cpc
+
+    @property
+    def value_per_click(self) -> float:
+        """A transparent proxy value used when BAT has no advertiser value label."""
+        return self.target_cpc
 
 
 @dataclass(frozen=True)
