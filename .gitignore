@@ -20,3 +20,4 @@ data/cache/
 
 # Generated scratch output; curated benchmark artifacts under reports/ are tracked.
 work/
+reports-v2*/
