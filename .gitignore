@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+.idea/
+.vscode/
+.DS_Store
+
+# Source data and reproducible intermediate artifacts are intentionally local.
+data/raw/
+data/processed/
+data/cache/
+
+# Generated scratch output; curated benchmark artifacts under reports/ are tracked.
+work/

@@ -1,0 +1,20 @@
+[data]
+raw_dir = "data/raw/bat/fpa"
+processed_dir = "data/processed/bat/fpa"
+auction_type = "FPA"
+
+[experiment]
+seed = 20260719
+target_cpc = 100.0
+desired_clicks = 5
+train_campaigns = 256
+validation_campaigns = 48
+test_campaigns = 128
+min_hours = 24
+max_hours = 336
+bootstrap_samples = 2000
+
+[selection]
+primary_metric = "utility_score"
+delivery_penalty = 1.5
+cpc_penalty = 0.5

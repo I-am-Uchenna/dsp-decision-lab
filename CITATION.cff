@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this research code, please cite the repository and the BAT benchmark."
+title: "DSP Decision Lab: Constraint-Aware Autobidding Research"
+type: software
+authors:
+  - name: Uchenna
+version: 0.1.0
+date-released: 2026-07-19
+license: MIT
+repository-code: "https://github.com/I-am-Uchenna/dsp-decision-lab"
