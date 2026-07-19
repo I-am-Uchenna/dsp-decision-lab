@@ -4,7 +4,7 @@
 
 Python 3.11 or 3.12 is supported. CI installs `requirements.lock`, installs the repository editable without resolving new dependencies, runs Ruff, enforces at least 85% branch coverage, and builds the package. A separate pinned CodeQL workflow performs security analysis.
 
-`requirements.lock` records the exact Python 3.12 environment used for the tracked reference run. Install it before the editable package when exact-version replication is required.
+`requirements.lock` records the exact Python 3.12 environment used for the tracked reference run and a conditional NumPy pin for supported Python 3.11 CI. Install it before the editable package when exact-version replication is required.
 
 ## End-to-end run
 
